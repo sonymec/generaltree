@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Arbor — General Tree Explorer</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #17243b;
+      --muted: #71809a;
+      --line: #e6eaf1;
+      --panel: #fff;
+      --canvas: #f7f9fc;
+      --blue: #5967e8;
+      --blue-soft: #eef0ff;
+      --green: #20a879;
+      --amber: #e5a331;
+      --red: #df5c68;
+      --shadow: 0 8px 26px rgba(28, 42, 75, .055);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f3f5f9;
+      color: var(--ink);
+      font: 14px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 3px solid rgba(89, 103, 232, .24);
+      outline-offset: 2px;
+    }
+    .app { max-width: 1600px; margin: auto; padding: 18px 24px 24px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+    .brand { display:flex; align-items:center; gap:11px; }
+    .brand-mark {
+      width:38px; height:38px; border-radius:12px; color:white; display:grid; place-items:center;
+      background:linear-gradient(145deg,#7180ff,#4e5bd7); box-shadow:0 6px 14px #5967e83d;
+    }
+    .brand-mark svg { width:22px; height:22px; }
+    .brand-name { font-size:17px; font-weight:750; letter-spacing:-.4px; }
+    .brand-sub { color:var(--muted); font-size:11px; margin-top:1px; }
+    .top-actions { display:flex; gap:9px; align-items:center; }
+    .pill { color:#52617a; background:white; border:1px solid var(--line); border-radius:99px; padding:7px 12px; font-size:12px; }
+    .layout { display:grid; grid-template-columns: 280px minmax(420px,1fr) 300px; gap:16px; align-items:start; }
+    .panel, .workspace {
+      background:var(--panel); border:1px solid var(--line); border-radius:15px; box-shadow:var(--shadow);
+    }
+    .panel { padding:17px; }
+    .side { display:flex; flex-direction:column; gap:14px; }
+    .section-title { font-size:12px; text-transform:uppercase; letter-spacing:.09em; color:#7e8aa0; font-weight:750; margin:0 0 13px; }
+    .section-heading { display:flex; justify-content:space-between; align-items:center; }
+    .section-heading .section-title { margin-bottom:13px; }
+    .control-group { margin:0 0 14px; }
+    .control-group:last-child { margin-bottom:0; }
+    label { display:block; font-size:12px; color:#596780; margin-bottom:6px; font-weight:600; }
+    input, select {
+      color:var(--ink); background:#fff; border:1px solid #dfe4ed; border-radius:8px;
+      min-height:36px; width:100%; padding:8px 10px;
+    }
+    input::placeholder { color:#a0a9b8; }
+    .row { display:flex; gap:8px; }
+    .row input { min-width:0; }
+    .btn {
+      border:1px solid #dfe4ed; border-radius:8px; padding:8px 11px; min-height:35px;
+      background:#fff; color:#43516a; font-weight:650; transition:.15s ease;
+      white-space:nowrap;
+    }
+    .btn:hover { border-color:#c5cce0; background:#f9faff; }
+    .btn-primary { background:var(--blue); border-color:var(--blue); color:white; }
+    .btn-primary:hover { background:#4d5bd8; border-color:#4d5bd8; }
+    .btn-danger { color:#c94c5b; }
+    .btn-danger:hover { background:#fff6f6; border-color:#f0c4c8; }
+    .btn-icon { width:36px; padding:7px; display:inline-grid; place-items:center; flex:0 0 auto; }
+    .btn-icon svg { width:16px; height:16px; }
+    .btn:disabled { opacity:.45; cursor:not-allowed; }
+    .muted-note { color:#8995a8; font-size:11px; margin:6px 0 0; }
+    .history-row { display:flex; gap:8px; }
+    .history-row .btn { flex:1; }
+    .sample-list { display:flex; gap:7px; flex-wrap:wrap; }
+    .sample-chip {
+      border:1px solid #e0e5ee; background:#fafbfe; color:#56647b; border-radius:99px;
+      padding:6px 10px; font-size:11px; font-weight:650;
+    }
+    .sample-chip:hover { background:var(--blue-soft); border-color:#cdd2ff; color:#4f5cda; }
+    .workspace { min-height:680px; overflow:hidden; }
+    .workspace-head {
+      display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 16px;
+      border-bottom:1px solid var(--line);
+    }
+    .workspace-title { font-size:14px; font-weight:730; }
+    .workspace-caption { color:var(--muted); font-size:11px; margin-top:2px; }
+    .canvas-actions { display:flex; gap:7px; }
+    .canvas-wrap { position:relative; height:490px; background-color:var(--canvas);
+      background-image:radial-gradient(#dce2ed 1px, transparent 1px); background-size:20px 20px; overflow:hidden; }
+    #treeSvg { display:block; width:100%; height:100%; touch-action:none; cursor:grab; }
+    #treeSvg.dragging { cursor:grabbing; }
+    .edge { stroke:#bbc5d5; stroke-width:2; fill:none; }
+    .node-shape { stroke-width:2; transition:filter .15s, stroke .15s; }
+    .node-root { fill:#fff3dc; stroke:#e5a331; }
+    .node-internal { fill:#edf0ff; stroke:#8791f2; }
+    .node-leaf { fill:#e8f7f1; stroke:#61c19d; }
+    .node-selected .node-shape { stroke:#4958e2; stroke-width:3.5; filter:drop-shadow(0 3px 7px #5967e844); }
+    .node-found .node-shape { stroke:#e09a25; stroke-width:4; filter:drop-shadow(0 2px 6px #e5a33166); }
+    .node-label { fill:#26344c; font-size:13px; font-weight:700; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+    .node-meta { fill:#71809a; font-size:9px; text-anchor:middle; pointer-events:none; }
+    .step-badge { fill:#5967e8; stroke:#fff; stroke-width:2; }
+    .step-number { fill:white; font-size:9px; font-weight:800; text-anchor:middle; dominant-baseline:central; pointer-events:none; }
+    .empty-state { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; text-align:center; }
+    .empty-card { max-width:270px; }
+    .empty-icon { width:48px; height:48px; margin:0 auto 12px; color:#818cf0; background:#eaecff; border-radius:16px; display:grid; place-items:center; }
+    .empty-icon svg { width:26px; height:26px; }
+    .empty-title { font-size:15px; font-weight:750; }
+    .empty-copy { color:#7d899d; font-size:12px; margin-top:5px; }
+    .canvas-footer { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 15px; border-top:1px solid var(--line); }
+    .legend { display:flex; flex-wrap:wrap; gap:12px; color:#6f7c92; font-size:10px; }
+    .legend-item { display:flex; align-items:center; gap:5px; }
+    .dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+    .dot.root { background:#e5a331; } .dot.internal { background:#8791f2; } .dot.leaf { background:#61c19d; } .dot.selected { background:#4958e2; }
+    .zoom-level { color:#818da1; font-size:10px; min-width:34px; text-align:center; }
+    .traversal-panel { padding:15px 16px; }
+    .traversal-top { display:flex; justify-content:space-between; align-items:start; gap:10px; }
+    .traversal-title { font-weight:730; font-size:13px; }
+    .traversal-subtitle { color:var(--muted); font-size:11px; margin-top:2px; }
+    .traversal-controls { display:flex; align-items:center; gap:6px; }
+    .traversal-controls .btn { min-height:32px; padding:6px 9px; font-size:11px; }
+    .speed-control { display:flex; align-items:center; gap:6px; color:#758198; font-size:10px; margin-left:5px; }
+    input[type="range"] { width:78px; height:20px; min-height:0; padding:0; accent-color:var(--blue); }
+    .sequence { display:flex; align-items:center; gap:6px; min-height:34px; padding-top:11px; flex-wrap:wrap; }
+    .sequence-item { border-radius:99px; background:#f1f3f8; padding:4px 8px; color:#66738a; font-size:10px; }
+    .sequence-item.current { color:#fff; background:var(--blue); }
+    .sequence-item.done { color:#4b59d2; background:#eceeff; }
+    .sequence-empty { color:#98a2b3; font-size:11px; }
+    .metrics-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .metric { padding:10px; background:#f8f9fc; border:1px solid #eef0f5; border-radius:9px; min-height:65px; }
+    .metric-label { color:#8490a3; font-size:10px; }
+    .metric-value { font-size:19px; line-height:1.2; margin-top:4px; font-weight:750; letter-spacing:-.4px; }
+    .metric-value.small { font-size:14px; }
+    .selected-card { background:#f8f9fc; border:1px solid #edf0f5; border-radius:9px; padding:11px; }
+    .selected-name { font-weight:750; font-size:14px; word-break:break-word; }
+    .selected-path { color:#8793a7; font-size:10px; margin-top:3px; }
+    .node-details { display:grid; grid-template-columns:1fr 1fr; gap:7px 10px; margin-top:12px; }
+    .detail-label { color:#8995a8; font-size:10px; }
+    .detail-value { color:#46546c; font-size:11px; font-weight:650; margin-top:2px; overflow-wrap:anywhere; }
+    .tree-terms { display:grid; gap:9px; }
+    .term { font-size:11px; color:#65728a; line-height:1.4; }
+    .term strong { color:#34435c; }
+    .term b { color:#5361dc; }
+    .toast { position:fixed; z-index:20; bottom:20px; left:50%; transform:translate(-50%,12px); opacity:0;
+      background:#202d44; color:white; padding:9px 14px; border-radius:9px; font-size:12px;
+      box-shadow:0 8px 20px #17243b33; pointer-events:none; transition:.2s; }
+    .toast.show { transform:translate(-50%,0); opacity:1; }
+    @media (max-width:1100px) {
+      .layout { grid-template-columns:245px minmax(360px,1fr); }
+      .right-side { grid-column:1 / -1; display:grid; grid-template-columns:1fr 1fr; }
+      .workspace { min-height:620px; }
+    }
+    @media (max-width:720px) {
+      .app { padding:12px; }
+      .layout { grid-template-columns:1fr; }
+      .right-side { grid-column:auto; display:flex; }
+      .workspace { min-height:0; }
+      .canvas-wrap { height:380px; }
+      .workspace-head { align-items:flex-start; }
+      .canvas-footer { align-items:flex-start; }
+      .legend { gap:8px; }
+      .top-actions .pill { display:none; }
+      .traversal-top { flex-direction:column; }
+      .traversal-controls { flex-wrap:wrap; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="5" r="2.3"/><circle cx="5" cy="18" r="2.3"/><circle cx="19" cy="18" r="2.3"/><path d="M11 7 6.4 15.8M13 7l4.6 8.8"/></svg>
+        </div>
+        <div><div class="brand-name">Arbor</div><div class="brand-sub">General Tree Explorer</div></div>
+      </div>
+      <div class="top-actions"><span class="pill">Data Structures · Interactive Lab</span></div>
+    </header>
+
+    <main class="layout">
+      <aside class="side">
+        <section class="panel">
+          <div class="section-heading"><h2 class="section-title">Tree operations</h2></div>
+          <div class="control-group" id="rootControls">
+            <label for="rootValue">Create root</label>
+            <div class="row"><input id="rootValue" placeholder="Root value" maxlength="24"><button class="btn btn-primary" id="createRoot">Create</button></div>
+          </div>
+          <div class="control-group">
+            <label for="childValue">Add child <span id="parentHint"></span></label>
+            <div class="row"><input id="childValue" placeholder="New child value" maxlength="24"><button class="btn btn-primary" id="addChild">Add</button></div>
+          </div>
+          <div class="control-group">
+            <label for="multiValues">Add multiple children</label>
+            <input id="multiValues" placeholder="Values separated by commas" maxlength="160">
+            <button class="btn" id="addMultiple" style="width:100%;margin-top:7px">Add children</button>
+          </div>
+          <div class="control-group">
+            <label for="renameValue">Rename selected node</label>
+            <div class="row"><input id="renameValue" placeholder="New node value" maxlength="24"><button class="btn" id="renameNode">Rename</button></div>
+          </div>
+          <div class="control-group">
+            <label for="searchValue">Search by value</label>
+            <div class="row"><input id="searchValue" placeholder="Find a node" maxlength="24"><button class="btn btn-icon" id="searchNode" aria-label="Search nodes">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+            </button></div>
+          </div>
+          <div class="control-group">
+            <label>Selected node</label>
+            <div class="row">
+              <button class="btn" id="toggleNode" style="flex:1">Collapse subtree</button>
+              <button class="btn btn-danger btn-icon" id="deleteNode" title="Delete node and descendants" aria-label="Delete selected node">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6m4-6v6M6 7l1 14h10l1-14M9 7V4h6v3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="control-group">
+            <label>History</label>
+            <div class="history-row">
+              <button class="btn" id="undoBtn" title="Undo (Ctrl+Z)">↶&nbsp; Undo</button>
+              <button class="btn" id="redoBtn" title="Redo (Ctrl+Y)">↷&nbsp; Redo</button>
+              <button class="btn btn-danger" id="resetTree">Reset</button>
+            </div>
+          </div>
+        </section>
+        <section class="panel">
+          <h2 class="section-title">Try a sample tree</h2>
+          <div class="sample-list">
+            <button class="sample-chip" data-sample="simple">Simple</button>
+            <button class="sample-chip" data-sample="family">Family</button>
+            <button class="sample-chip" data-sample="org">Organization</button>
+          </div>
+          <p class="muted-note">Loading a sample replaces the current tree. You can undo it.</p>
+        </section>
+      </aside>
+
+      <section class="workspace" aria-label="Tree visualization workspace">
+        <div class="workspace-head">
+          <div><div class="workspace-title">Tree canvas</div><div class="workspace-caption" id="canvasCaption">Select a node to explore its relationships</div></div>
+          <div class="canvas-actions">
+            <button class="btn btn-icon" id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+            <span class="zoom-level" id="zoomLabel">100%</span>
+            <button class="btn btn-icon" id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+            <button class="btn" id="fitTree">Fit</button>
+          </div>
+        </div>
+        <div class="canvas-wrap" id="canvasWrap">
+          <svg id="treeSvg" role="img" aria-label="Interactive general tree diagram">
+            <g id="scene"></g>
+          </svg>
+          <div class="empty-state" id="emptyState">
+            <div class="empty-card">
+              <div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="5" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="18" r="2"/><path d="M11 7 6 16m7-9 5 9"/></svg></div>
+              <div class="empty-title">Your tree starts here</div>
+              <div class="empty-copy">Create a root node, or load a sample to explore general tree concepts.</div>
+            </div>
+          </div>
+        </div>
+        <div class="canvas-footer">
+          <div class="legend">
+            <span class="legend-item"><i class="dot root"></i>Root</span>
+            <span class="legend-item"><i class="dot internal"></i>Internal</span>
+            <span class="legend-item"><i class="dot leaf"></i>Leaf</span>
+            <span class="legend-item"><i class="dot selected"></i>Selected</span>
+          </div>
+          <span class="muted-note" style="margin:0">Drag to pan · Scroll to zoom · Double-click to collapse</span>
+        </div>
+        <section class="traversal-panel">
+          <div class="traversal-top">
+            <div>
+              <div class="traversal-title">Traversal playground</div>
+              <div class="traversal-subtitle">Step through the tree, one node at a time</div>
+            </div>
+            <div class="traversal-controls">
+              <select id="traversalType" aria-label="Traversal algorithm" style="width:145px;min-height:32px;padding:5px 8px;font-size:11px">
+                <option value="preorder">Preorder</option>
+                <option value="postorder">Postorder</option>
+                <option value="levelorder">Level order (BFS)</option>
+              </select>
+              <button class="btn" id="previousStep" aria-label="Previous step">‹ Prev</button>
+              <button class="btn btn-primary" id="playPause">▶ Play</button>
+              <button class="btn" id="nextStep">Next ›</button>
+              <button class="btn btn-icon" id="resetTraversal" aria-label="Reset traversal" title="Reset traversal">↺</button>
+              <label class="speed-control">Speed <input id="speed" type="range" min="1" max="5" value="3"><span id="speedValue">1×</span></label>
+            </div>
+          </div>
+          <div class="sequence" id="sequence"><span class="sequence-empty">Choose an algorithm and press Play or Next.</span></div>
+        </section>
+      </section>
+
+      <aside class="side right-side">
+        <section class="panel">
+          <h2 class="section-title">Tree properties</h2>
+          <div class="metrics-grid">
+            <div class="metric"><div class="metric-label">Total nodes</div><div class="metric-value" id="totalNodes">0</div></div>
+            <div class="metric"><div class="metric-label">Leaf nodes</div><div class="metric-value" id="leafNodes">0</div></div>
+            <div class="metric"><div class="metric-label">Internal nodes</div><div class="metric-value" id="internalNodes">0</div></div>
+            <div class="metric"><div class="metric-label">Tree height</div><div class="metric-value" id="treeHeight">0</div></div>
+            <div class="metric"><div class="metric-label">Maximum degree</div><div class="metric-value" id="maxDegree">0</div></div>
+            <div class="metric"><div class="metric-label">Selected children</div><div class="metric-value" id="selectedChildren">—</div></div>
+            <div class="metric"><div class="metric-label">Selected depth</div><div class="metric-value" id="selectedDepth">—</div></div>
+            <div class="metric"><div class="metric-label">Selected level</div><div class="metric-value" id="selectedLevel">—</div></div>
+          </div>
+        </section>
+        <section class="panel">
+          <h2 class="section-title">Node details</h2>
+          <div id="nodeDetails" class="selected-card">
+            <div class="selected-name">No node selected</div>
+            <div class="selected-path">Click any node on the canvas</div>
+          </div>
+        </section>
+        <section class="panel">
+          <h2 class="section-title">Tree concepts</h2>
+          <div class="tree-terms">
+            <div class="term"><b>General tree</b> — a hierarchy where each node can have any number of children.</div>
+            <div class="term"><strong>Root</strong> is the top node. A <strong>parent</strong> connects to its <strong>children</strong>; nodes with the same parent are <strong>siblings</strong>.</div>
+            <div class="term"><strong>Leaf</strong> nodes have no children. <strong>Internal</strong> nodes have at least one child.</div>
+            <div class="term"><strong>Degree</strong> of a node is its child count; tree degree is the largest node degree.</div>
+            <div class="term"><strong>Depth</strong> counts edges from the root (root depth 0). <strong>Height</strong> is the longest root-to-leaf path, measured in edges.</div>
+            <div class="term"><strong>General vs binary:</strong> a general tree allows any number of children; a binary tree allows at most two, usually distinguished as left and right.</div>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script>
+    (() => {
+      "use strict";
+      const $ = (id) => document.getElementById(id);
+      const svg = $("treeSvg");
+      const scene = $("scene");
+      const NS = "http://www.w3.org/2000/svg";
+      const NODE_W = 86;
+      const NODE_H = 42;
+      const LEVEL_GAP = 92;
+      const NODE_GAP = 25;
+
+      let root = null;
+      let selectedId = null;
+      let nextId = 1;
+      let undoStack = [];
+      let redoStack = [];
+      let traversal = [];
+      let traversalIndex = -1;
+      let traversalTimer = null;
+      let foundId = null;
+      let zoom = { scale: 1, x: 0, y: 0 };
+      let dragging = null;
+      let toastTimer = null;
+
+      const samples = {
+        simple: { value: "A", children: [
+          { value: "B", children: [{ value: "E" }, { value: "F" }] },
+          { value: "C", children: [{ value: "G" }] },
+          { value: "D" }
+        ] },
+        family: { value: "Grandparents", children: [
+          { value: "Alex", children: [{ value: "Mia" }, { value: "Noah" }] },
+          { value: "Sam", children: [{ value: "Leo" }, { value: "Ivy" }, { value: "Max" }] }
+        ] },
+        org: { value: "Director", children: [
+          { value: "Engineering", children: [{ value: "Platform", children: [{ value: "Backend" }, { value: "Infra" }] }, { value: "Product" }] },
+          { value: "Design", children: [{ value: "UX" }, { value: "Brand" }] },
+          { value: "Operations", children: [{ value: "People" }, { value: "Finance" }] }
+        ] }
+      };
+
+      function makeNode(value, children) {
+        return { id: nextId++, value: String(value), children: children || [], collapsed: false };
+      }
+      function fromSample(data) {
+        return makeNode(data.value, (data.children || []).map(fromSample));
+      }
+      function findNode(id, node = root, parent = null, depth = 0) {
+        if (!node) return null;
+        if (node.id === id) return { node, parent, depth };
+        for (const child of node.children) {
+          const result = findNode(id, child, node, depth + 1);
+          if (result) return result;
+        }
+        return null;
+      }
+      function walk(node, fn) {
+        if (!node) return;
+        fn(node);
+        node.children.forEach(child => walk(child, fn));
+      }
+      function capture() {
+        return JSON.stringify({ root, selectedId, nextId });
+      }
+      function restore(snapshot) {
+        const state = JSON.parse(snapshot);
+        root = state.root;
+        selectedId = state.selectedId;
+        nextId = state.nextId;
+        foundId = null;
+        stopPlayback();
+        resetTraversal(true);
+        renderAll();
+      }
+      function pushUndo() {
+        undoStack.push(capture());
+        if (undoStack.length > 100) undoStack.shift();
+        redoStack = [];
+      }
+      function mutate(action) {
+        pushUndo();
+        action();
+        foundId = null;
+        stopPlayback();
+        resetTraversal(true);
+        renderAll();
+      }
+      function showToast(message) {
+        $("toast").textContent = message;
+        $("toast").classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2200);
+      }
+      function currentSelected() { return selectedId == null ? null : findNode(selectedId); }
+      function isUsableValue(value) { return value.trim().length > 0; }
+
+      function createSvg(tag, attrs = {}) {
+        const element = document.createElementNS(NS, tag);
+        Object.entries(attrs).forEach(([key, value]) => element.setAttribute(key, value));
+        return element;
+      }
+      function setSceneTransform() {
+        scene.setAttribute("transform", `translate(${zoom.x} ${zoom.y}) scale(${zoom.scale})`);
+        $("zoomLabel").textContent = `${Math.round(zoom.scale * 100)}%`;
+      }
+
+      function visibleLayout() {
+        const positions = new Map();
+        let nextLeafX = 0;
+        function place(node, depth) {
+          const children = node.collapsed ? [] : node.children;
+          let x;
+          if (!children.length) {
+            x = nextLeafX;
+            nextLeafX += NODE_W + NODE_GAP;
+          } else {
+            const childXs = children.map(child => place(child, depth + 1));
+            x = (childXs[0] + childXs[childXs.length - 1]) / 2;
+          }
+          positions.set(node.id, { x, y: depth * LEVEL_GAP, node });
+          return x;
+        }
+        if (root) place(root, 0);
+        return positions;
+      }
+
+      function renderTree() {
+        scene.replaceChildren();
+        $("emptyState").style.display = root ? "none" : "grid";
+        if (!root) return;
+        const positions = visibleLayout();
+        const edgeLayer = createSvg("g");
+        const nodeLayer = createSvg("g");
+        scene.append(edgeLayer, nodeLayer);
+        for (const { x, y, node } of positions.values()) {
+          if (!node.collapsed) {
+            for (const child of node.children) {
+              const childPos = positions.get(child.id);
+              if (!childPos) continue;
+              edgeLayer.appendChild(createSvg("path", {
+                d: `M ${x} ${y + NODE_H / 2} C ${x} ${y + LEVEL_GAP / 2}, ${childPos.x} ${y + LEVEL_GAP / 2}, ${childPos.x} ${childPos.y - NODE_H / 2}`,
+                class: "edge"
+              }));
+            }
+          }
+        }
+        const traversalSteps = new Map();
+        traversal.forEach((id, index) => {
+          if (index <= traversalIndex) traversalSteps.set(id, index + 1);
+        });
+        for (const { x, y, node } of positions.values()) {
+          const group = createSvg("g", {
+            transform: `translate(${x} ${y})`,
+            class: `tree-node${node.id === selectedId ? " node-selected" : ""}${node.id === foundId ? " node-found" : ""}`,
+            tabindex: "0",
+            role: "button",
+            "aria-label": `${node.value}, ${node.children.length} children`
+          });
+          group.dataset.id = node.id;
+          const typeClass = node === root ? "node-root" : node.children.length ? "node-internal" : "node-leaf";
+          group.appendChild(createSvg("rect", {
+            x: -NODE_W / 2, y: -NODE_H / 2, width: NODE_W, height: NODE_H,
+            rx: 12, class: `node-shape ${typeClass}`
+          }));
+          const label = createSvg("text", { x: 0, y: -1, class: "node-label" });
+          label.textContent = node.value.length > 12 ? `${node.value.slice(0, 11)}…` : node.value;
+          group.appendChild(label);
+          if (node.collapsed && node.children.length) {
+            const meta = createSvg("text", { x: 0, y: 15, class: "node-meta" });
+            meta.textContent = `+${node.children.length} hidden`;
+            group.appendChild(meta);
+          }
+          const step = traversalSteps.get(node.id);
+          if (step) {
+            group.append(createSvg("circle", { cx: NODE_W / 2 - 1, cy: -NODE_H / 2 + 1, r: 10, class: "step-badge" }));
+            const number = createSvg("text", { x: NODE_W / 2 - 1, y: -NODE_H / 2 + 1, class: "step-number" });
+            number.textContent = step;
+            group.appendChild(number);
+          }
+          group.addEventListener("click", event => {
+            event.stopPropagation();
+            selectedId = node.id;
+            renderAll();
+          });
+          group.addEventListener("dblclick", event => {
+            event.stopPropagation();
+            mutate(() => { node.collapsed = !node.collapsed; });
+          });
+          group.addEventListener("keydown", event => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              selectedId = node.id;
+              renderAll();
+            }
+          });
+          nodeLayer.appendChild(group);
+        }
+        const values = Array.from(positions.values());
+        const minX = Math.min(...values.map(p => p.x - NODE_W / 2));
+        const maxX = Math.max(...values.map(p => p.x + NODE_W / 2));
+        const maxY = Math.max(...values.map(p => p.y + NODE_H / 2));
+        scene.setAttribute("data-bounds", `${minX} ${-NODE_H} ${maxX - minX} ${maxY + NODE_H}`);
+        if (zoom.x === 0 && zoom.y === 0 && zoom.scale === 1) fitToView();
+      }
+
+      function treeStats() {
+        let count = 0, leaves = 0, internal = 0, max = 0, height = 0;
+        function visit(node, depth) {
+          count++;
+          max = Math.max(max, node.children.length);
+          if (node.children.length) internal++; else leaves++;
+          height = Math.max(height, depth);
+          node.children.forEach(child => visit(child, depth + 1));
+        }
+        if (root) visit(root, 0);
+        return { count, leaves, internal, max, height };
+      }
+      function renderStats() {
+        const stats = treeStats();
+        $("totalNodes").textContent = stats.count;
+        $("leafNodes").textContent = stats.leaves;
+        $("internalNodes").textContent = stats.internal;
+        $("treeHeight").textContent = stats.height;
+        $("maxDegree").textContent = stats.max;
+        const selected = currentSelected();
+        $("selectedChildren").textContent = selected ? selected.node.children.length : "—";
+        $("selectedDepth").textContent = selected ? selected.depth : "—";
+        $("selectedLevel").textContent = selected ? selected.depth + 1 : "—";
+      }
+      function renderDetails() {
+        const selected = currentSelected();
+        const controls = ["childValue", "multiValues", "renameValue", "addChild", "addMultiple", "renameNode", "deleteNode", "toggleNode"];
+        controls.forEach(id => { $(id).disabled = !selected && id !== "createRoot"; });
+        $("rootControls").style.display = root ? "none" : "block";
+        $("parentHint").textContent = selected ? ` (parent: ${selected.node.value})` : "";
+        if (!selected) {
+          $("nodeDetails").innerHTML = '<div class="selected-name">No node selected</div><div class="selected-path">Click any node on the canvas</div>';
+          $("canvasCaption").textContent = root ? "Choose a node to inspect or add children" : "Create a root node to get started";
+          $("toggleNode").textContent = "Collapse subtree";
+          return;
+        }
+        const { node, parent, depth } = selected;
+        const siblings = parent ? parent.children.filter(child => child.id !== node.id).map(child => child.value) : [];
+        const children = node.children.map(child => child.value);
+        $("nodeDetails").innerHTML = `
+          <div class="selected-name">${escapeHtml(node.value)}</div>
+          <div class="selected-path">${node === root ? "Root node" : `Child of ${escapeHtml(parent.value)}`}</div>
+          <div class="node-details">
+            <div><div class="detail-label">Parent</div><div class="detail-value">${parent ? escapeHtml(parent.value) : "— (root)"}</div></div>
+            <div><div class="detail-label">Degree</div><div class="detail-value">${node.children.length}</div></div>
+            <div><div class="detail-label">Children</div><div class="detail-value">${children.length ? children.map(escapeHtml).join(", ") : "None"}</div></div>
+            <div><div class="detail-label">Siblings</div><div class="detail-value">${siblings.length ? siblings.map(escapeHtml).join(", ") : "None"}</div></div>
+            <div><div class="detail-label">Depth / level</div><div class="detail-value">${depth} / ${depth + 1}</div></div>
+            <div><div class="detail-label">Node type</div><div class="detail-value">${node === root ? "Root" : node.children.length ? "Internal" : "Leaf"}</div></div>
+          </div>`;
+        $("canvasCaption").textContent = `Selected: ${node.value} · depth ${depth} · degree ${node.children.length}`;
+        $("toggleNode").textContent = node.collapsed ? "Expand subtree" : "Collapse subtree";
+      }
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char]));
+      }
+      function renderHistory() {
+        $("undoBtn").disabled = undoStack.length === 0;
+        $("redoBtn").disabled = redoStack.length === 0;
+      }
+      function renderSequence() {
+        const sequence = $("sequence");
+        if (!traversal.length) {
+          sequence.innerHTML = '<span class="sequence-empty">Choose an algorithm and press Play or Next.</span>';
+          return;
+        }
+        sequence.replaceChildren();
+        traversal.forEach((id, index) => {
+          const info = findNode(id);
+          const chip = document.createElement("span");
+          chip.className = `sequence-item${index === traversalIndex ? " current" : index < traversalIndex ? " done" : ""}`;
+          chip.textContent = `${index + 1}. ${info ? info.node.value : "?"}`;
+          sequence.appendChild(chip);
+        });
+        if (traversalIndex < 0) sequence.insertAdjacentHTML("afterbegin", '<span class="sequence-empty">Ready · </span>');
+      }
+      function renderAll() {
+        renderTree();
+        renderStats();
+        renderDetails();
+        renderHistory();
+        renderSequence();
+        setSceneTransform();
+      }
+      function fitToView() {
+        if (!root) { zoom = { scale: 1, x: 0, y: 0 }; setSceneTransform(); return; }
+        const bounds = (scene.getAttribute("data-bounds") || "").split(" ").map(Number);
+        if (bounds.length !== 4 || bounds.some(number => !Number.isFinite(number))) return;
+        const [x, y, width, height] = bounds;
+        const rect = $("canvasWrap").getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const scale = Math.min((rect.width - 80) / Math.max(width, 1), (rect.height - 70) / Math.max(height, 1), 1.5);
+        zoom.scale = Math.max(.25, scale);
+        zoom.x = (rect.width - width * zoom.scale) / 2 - x * zoom.scale;
+        zoom.y = 35 - y * zoom.scale;
+        setSceneTransform();
+      }
+
+      function buildTraversal(type) {
+        const order = [];
+        if (!root) return order;
+        if (type === "levelorder") {
+          const queue = [root];
+          while (queue.length) {
+            const node = queue.shift();
+            order.push(node.id);
+            queue.push(...node.children);
+          }
+        } else {
+          function visit(node) {
+            if (type === "preorder") order.push(node.id);
+            node.children.forEach(visit);
+            if (type === "postorder") order.push(node.id);
+          }
+          visit(root);
+        }
+        return order;
+      }
+      function prepareTraversal() {
+        stopPlayback();
+        traversal = buildTraversal($("traversalType").value);
+        traversalIndex = -1;
+        if (!traversal.length) showToast("Create a tree before starting a traversal.");
+        renderAll();
+      }
+      function stepTo(index) {
+        if (!traversal.length) prepareTraversal();
+        if (!traversal.length) return;
+        traversalIndex = Math.max(-1, Math.min(index, traversal.length - 1));
+        if (traversalIndex >= 0) selectedId = traversal[traversalIndex];
+        renderAll();
+      }
+      function stopPlayback() {
+        if (traversalTimer !== null) clearInterval(traversalTimer);
+        traversalTimer = null;
+        $("playPause").textContent = "▶ Play";
+      }
+      function startPlayback() {
+        if (!traversal.length || traversalIndex >= traversal.length - 1) prepareTraversal();
+        if (!traversal.length) return;
+        $("playPause").textContent = "Ⅱ Pause";
+        const delays = [1600, 1100, 750, 500, 300];
+        traversalTimer = setInterval(() => {
+          if (traversalIndex >= traversal.length - 1) { stopPlayback(); return; }
+          stepTo(traversalIndex + 1);
+          if (traversalIndex >= traversal.length - 1) stopPlayback();
+        }, delays[Number($("speed").value) - 1]);
+        if (traversalIndex < 0) stepTo(0);
+      }
+      function resetTraversal(resetSequence = true) {
+        stopPlayback();
+        if (resetSequence) {
+          traversal = [];
+          traversalIndex = -1;
+        }
+        renderSequence();
+      }
+
+      $("createRoot").addEventListener("click", () => {
+        const value = $("rootValue").value.trim();
+        if (!isUsableValue(value)) { showToast("Enter a value for the root."); return; }
+        if (root) { showToast("A root already exists. Reset the tree to create another."); return; }
+        mutate(() => { root = makeNode(value); selectedId = root.id; });
+        $("rootValue").value = "";
+      });
+      $("rootValue").addEventListener("keydown", event => { if (event.key === "Enter") $("createRoot").click(); });
+
+      $("addChild").addEventListener("click", () => {
+        const selected = currentSelected();
+        const value = $("childValue").value.trim();
+        if (!selected) { showToast("Select a parent node first."); return; }
+        if (!isUsableValue(value)) { showToast("Enter a value for the new child."); return; }
+        mutate(() => {
+          selected.node.collapsed = false;
+          const child = makeNode(value);
+          selected.node.children.push(child);
+          selectedId = child.id;
+        });
+        $("childValue").value = "";
+      });
+      $("childValue").addEventListener("keydown", event => { if (event.key === "Enter") $("addChild").click(); });
+
+      $("addMultiple").addEventListener("click", () => {
+        const selected = currentSelected();
+        const values = $("multiValues").value.split(",").map(value => value.trim()).filter(Boolean);
+        if (!selected) { showToast("Select a parent node first."); return; }
+        if (!values.length) { showToast("Enter one or more comma-separated values."); return; }
+        mutate(() => {
+          selected.node.collapsed = false;
+          selected.node.children.push(...values.map(value => makeNode(value)));
+        });
+        $("multiValues").value = "";
+      });
+
+      $("renameNode").addEventListener("click", () => {
+        const selected = currentSelected();
+        const value = $("renameValue").value.trim();
+        if (!selected) { showToast("Select a node to rename."); return; }
+        if (!isUsableValue(value)) { showToast("Enter a new node value."); return; }
+        mutate(() => { selected.node.value = value; });
+        $("renameValue").value = "";
+      });
+      $("renameValue").addEventListener("keydown", event => { if (event.key === "Enter") $("renameNode").click(); });
+
+      $("deleteNode").addEventListener("click", () => {
+        const selected = currentSelected();
+        if (!selected) return;
+        mutate(() => {
+          if (!selected.parent) { root = null; selectedId = null; }
+          else {
+            selected.parent.children = selected.parent.children.filter(child => child.id !== selected.node.id);
+            selectedId = selected.parent.id;
+          }
+        });
+        showToast("Node and its subtree deleted.");
+      });
+      $("toggleNode").addEventListener("click", () => {
+        const selected = currentSelected();
+        if (!selected || !selected.node.children.length) return;
+        mutate(() => { selected.node.collapsed = !selected.node.collapsed; });
+      });
+      $("resetTree").addEventListener("click", () => {
+        if (!root) return;
+        mutate(() => { root = null; selectedId = null; });
+        showToast("Tree reset.");
+      });
+
+      $("searchNode").addEventListener("click", () => {
+        const query = $("searchValue").value.trim().toLocaleLowerCase();
+        if (!query) { showToast("Enter a value to search for."); return; }
+        let match = null;
+        walk(root, node => { if (!match && node.value.toLocaleLowerCase() === query) match = node; });
+        if (!match) { foundId = null; renderTree(); showToast("No node with that exact value was found."); return; }
+        foundId = match.id;
+        selectedId = match.id;
+        let entry = findNode(match.id);
+        while (entry && entry.parent) {
+          entry.parent.collapsed = false;
+          entry = findNode(entry.parent.id);
+        }
+        renderAll();
+        showToast(`Found “${match.value}”.`);
+      });
+      $("searchValue").addEventListener("keydown", event => { if (event.key === "Enter") $("searchNode").click(); });
+
+      $("undoBtn").addEventListener("click", () => {
+        if (!undoStack.length) return;
+        redoStack.push(capture());
+        restore(undoStack.pop());
+      });
+      $("redoBtn").addEventListener("click", () => {
+        if (!redoStack.length) return;
+        undoStack.push(capture());
+        restore(redoStack.pop());
+      });
+      document.addEventListener("keydown", event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "z") {
+          event.preventDefault();
+          (event.shiftKey ? $("redoBtn") : $("undoBtn")).click();
+        } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "y") {
+          event.preventDefault();
+          $("redoBtn").click();
+        }
+      });
+
+      document.querySelectorAll("[data-sample]").forEach(button => {
+        button.addEventListener("click", () => {
+          const sample = samples[button.dataset.sample];
+          mutate(() => { root = fromSample(sample); selectedId = root.id; });
+        });
+      });
+
+      $("traversalType").addEventListener("change", prepareTraversal);
+      $("nextStep").addEventListener("click", () => {
+        if (!traversal.length) prepareTraversal();
+        stepTo(traversalIndex + 1);
+      });
+      $("previousStep").addEventListener("click", () => stepTo(traversalIndex - 1));
+      $("playPause").addEventListener("click", () => traversalTimer === null ? startPlayback() : stopPlayback());
+      $("resetTraversal").addEventListener("click", () => { resetTraversal(true); renderAll(); });
+      $("speed").addEventListener("input", () => { $("speedValue").textContent = `${(Number($("speed").value) / 3).toFixed(1).replace(".0", "")}×`; });
+
+      $("zoomIn").addEventListener("click", () => { zoom.scale = Math.min(2.5, zoom.scale * 1.2); setSceneTransform(); });
+      $("zoomOut").addEventListener("click", () => { zoom.scale = Math.max(.25, zoom.scale / 1.2); setSceneTransform(); });
+      $("fitTree").addEventListener("click", fitToView);
+      $("canvasWrap").addEventListener("wheel", event => {
+        event.preventDefault();
+        const rect = $("canvasWrap").getBoundingClientRect();
+        const px = event.clientX - rect.left;
+        const py = event.clientY - rect.top;
+        const nextScale = Math.max(.25, Math.min(2.5, zoom.scale * (event.deltaY < 0 ? 1.1 : 1 / 1.1)));
+        zoom.x = px - (px - zoom.x) * (nextScale / zoom.scale);
+        zoom.y = py - (py - zoom.y) * (nextScale / zoom.scale);
+        zoom.scale = nextScale;
+        setSceneTransform();
+      }, { passive: false });
+      svg.addEventListener("pointerdown", event => {
+        if (event.target.closest(".tree-node")) return;
+        dragging = { x: event.clientX, y: event.clientY, tx: zoom.x, ty: zoom.y };
+        svg.setPointerCapture(event.pointerId);
+        svg.classList.add("dragging");
+      });
+      svg.addEventListener("pointermove", event => {
+        if (!dragging) return;
+        zoom.x = dragging.tx + event.clientX - dragging.x;
+        zoom.y = dragging.ty + event.clientY - dragging.y;
+        setSceneTransform();
+      });
+      const endDrag = () => { dragging = null; svg.classList.remove("dragging"); };
+      svg.addEventListener("pointerup", endDrag);
+      svg.addEventListener("pointercancel", endDrag);
+      window.addEventListener("resize", () => { if (root) fitToView(); });
+
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
